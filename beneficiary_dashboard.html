@@ -1,0 +1,1469 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Beneficiary Journey Tracker</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=IBM+Plex+Mono:wght@300;400;500;600&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+<style>
+  :root {
+    --navy: #080e1a;
+    --navy2: #0d1626;
+    --navy3: #111d35;
+    --navy4: #162040;
+    --navy5: #1a264a;
+    --gold: #f0a500;
+    --gold2: #ffc740;
+    --gold3: #ffdd80;
+    --amber: #e07b00;
+    --slate: #2a3a5c;
+    --slate2: #364a6e;
+    --slate3: #4a6080;
+    --text: #e8edf5;
+    --text2: #9aaac4;
+    --text3: #6a7a94;
+    --success: #30d980;
+    --danger: #f04060;
+    --warn: #f0a030;
+    --info: #30a0f0;
+    --stage1: #f0a500;
+    --stage2: #30a0f0;
+    --stage3: #a060f0;
+    --stage4: #30d980;
+    --stage5: #f04060;
+    --card-bg: rgba(13,22,38,0.92);
+    --card-border: rgba(240,165,0,0.15);
+    --card-glow: rgba(240,165,0,0.06);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--navy);
+    color: var(--text);
+    font-family: 'IBM Plex Mono', monospace;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* ─── BACKGROUND ─────────────────────────────────────────────── */
+  body::before {
+    content: '';
+    position: fixed; inset: 0; z-index: 0;
+    background:
+      radial-gradient(ellipse 80% 60% at 10% 0%, rgba(240,165,0,0.07) 0%, transparent 60%),
+      radial-gradient(ellipse 60% 50% at 90% 100%, rgba(48,160,240,0.06) 0%, transparent 60%),
+      radial-gradient(ellipse 40% 40% at 50% 50%, rgba(160,96,240,0.04) 0%, transparent 60%);
+    pointer-events: none;
+  }
+
+  body::after {
+    content: '';
+    position: fixed; inset: 0; z-index: 0;
+    background-image:
+      linear-gradient(rgba(240,165,0,0.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(240,165,0,0.03) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none;
+  }
+
+  /* ─── LOADING OVERLAY ────────────────────────────────────────── */
+  #loading-overlay {
+    position: fixed; inset: 0; z-index: 9999;
+    background: var(--navy);
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 28px;
+    transition: opacity 0.5s ease;
+  }
+
+  #loading-overlay.hidden {
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .spinner {
+    width: 56px; height: 56px;
+    border: 3px solid rgba(240,165,0,0.15);
+    border-top-color: var(--gold);
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+  }
+
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  #loading-msg {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 0.85rem;
+    color: var(--text2);
+    letter-spacing: 0.1em;
+  }
+
+  #loading-error {
+    font-size: 0.78rem;
+    color: var(--danger);
+    max-width: 520px;
+    text-align: center;
+    line-height: 1.7;
+  }
+
+  /* ─── UPLOAD PANEL ───────────────────────────────────────────── */
+  #upload-panel {
+    position: fixed; inset: 0; z-index: 9998;
+    background: var(--navy);
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 32px;
+    padding: 24px;
+  }
+
+  #upload-panel.hidden { display: none; }
+
+  .upload-logo {
+    font-family: 'Syne', sans-serif;
+    font-size: 1.1rem;
+    font-weight: 800;
+    letter-spacing: 0.25em;
+    color: var(--gold);
+    text-transform: uppercase;
+  }
+
+  .upload-title {
+    font-family: 'Syne', sans-serif;
+    font-size: 2rem;
+    font-weight: 700;
+    color: var(--text);
+    text-align: center;
+  }
+
+  .upload-sub {
+    color: var(--text2);
+    font-size: 0.8rem;
+    text-align: center;
+    letter-spacing: 0.05em;
+  }
+
+  .upload-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 14px;
+    width: 100%;
+    max-width: 900px;
+  }
+
+  .upload-card {
+    background: var(--navy3);
+    border: 1px solid var(--slate);
+    border-radius: 8px;
+    padding: 18px;
+    cursor: pointer;
+    transition: all 0.2s;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .upload-card:hover {
+    border-color: var(--gold);
+    background: var(--navy4);
+  }
+
+  .upload-card.loaded {
+    border-color: var(--success);
+  }
+
+  .upload-card.loaded::after {
+    content: '✓';
+    position: absolute;
+    top: 8px; right: 12px;
+    color: var(--success);
+    font-size: 1rem;
+  }
+
+  .upload-card input[type="file"] {
+    position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%;
+  }
+
+  .upload-card .uc-tag {
+    font-size: 0.65rem;
+    font-weight: 600;
+    letter-spacing: 0.12em;
+    color: var(--gold);
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+
+  .upload-card .uc-name {
+    font-family: 'Syne', sans-serif;
+    font-size: 0.95rem;
+    font-weight: 700;
+    color: var(--text);
+    margin-bottom: 4px;
+  }
+
+  .upload-card .uc-desc {
+    font-size: 0.68rem;
+    color: var(--text3);
+    line-height: 1.5;
+  }
+
+  .upload-card .uc-status {
+    font-size: 0.7rem;
+    color: var(--text3);
+    margin-top: 8px;
+  }
+
+  .upload-card.loaded .uc-status { color: var(--success); }
+
+  #analyze-btn {
+    background: var(--gold);
+    color: var(--navy);
+    border: none;
+    border-radius: 6px;
+    padding: 14px 48px;
+    font-family: 'Syne', sans-serif;
+    font-size: 1rem;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    cursor: pointer;
+    transition: all 0.2s;
+    opacity: 0.4;
+    pointer-events: none;
+  }
+
+  #analyze-btn.ready {
+    opacity: 1;
+    pointer-events: all;
+  }
+
+  #analyze-btn.ready:hover {
+    background: var(--gold2);
+    transform: translateY(-1px);
+    box-shadow: 0 8px 24px rgba(240,165,0,0.3);
+  }
+
+  #upload-progress {
+    font-size: 0.75rem;
+    color: var(--text2);
+    letter-spacing: 0.05em;
+  }
+
+  /* ─── MAIN LAYOUT ────────────────────────────────────────────── */
+  #app {
+    position: relative; z-index: 1;
+    max-width: 1600px;
+    margin: 0 auto;
+    padding: 0 24px 60px;
+    display: none;
+  }
+
+  #app.visible { display: block; }
+
+  /* ─── HEADER ─────────────────────────────────────────────────── */
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 28px 0 20px;
+    border-bottom: 1px solid rgba(240,165,0,0.12);
+    margin-bottom: 32px;
+    flex-wrap: wrap;
+    gap: 16px;
+  }
+
+  .header-left {}
+
+  .header-badge {
+    font-size: 0.6rem;
+    font-weight: 600;
+    letter-spacing: 0.2em;
+    color: var(--gold);
+    text-transform: uppercase;
+    margin-bottom: 4px;
+  }
+
+  h1 {
+    font-family: 'Syne', sans-serif;
+    font-size: 1.7rem;
+    font-weight: 800;
+    color: var(--text);
+    letter-spacing: 0.02em;
+  }
+
+  h1 span { color: var(--gold); }
+
+  .header-meta {
+    font-size: 0.7rem;
+    color: var(--text3);
+    margin-top: 4px;
+    letter-spacing: 0.05em;
+  }
+
+  .header-right {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+
+  .filter-group {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .filter-label {
+    font-size: 0.65rem;
+    color: var(--text3);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+  }
+
+  select {
+    background: var(--navy3);
+    border: 1px solid var(--slate);
+    color: var(--text);
+    padding: 7px 12px;
+    border-radius: 5px;
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 0.75rem;
+    cursor: pointer;
+    outline: none;
+    transition: border-color 0.2s;
+  }
+
+  select:hover, select:focus { border-color: var(--gold); }
+
+  .btn-refresh {
+    background: transparent;
+    border: 1px solid var(--slate);
+    color: var(--text2);
+    padding: 7px 16px;
+    border-radius: 5px;
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 0.75rem;
+    cursor: pointer;
+    transition: all 0.2s;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .btn-refresh:hover {
+    border-color: var(--gold);
+    color: var(--gold);
+  }
+
+  /* ─── SECTION HEADERS ────────────────────────────────────────── */
+  .section-header {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 20px;
+  }
+
+  .section-title {
+    font-family: 'Syne', sans-serif;
+    font-size: 0.9rem;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--text2);
+  }
+
+  .section-line {
+    flex: 1;
+    height: 1px;
+    background: linear-gradient(90deg, rgba(240,165,0,0.2), transparent);
+  }
+
+  /* ─── KPI GRID ───────────────────────────────────────────────── */
+  .kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+    gap: 14px;
+    margin-bottom: 36px;
+  }
+
+  .kpi-card {
+    background: var(--card-bg);
+    border: 1px solid var(--card-border);
+    border-radius: 8px;
+    padding: 18px 20px;
+    position: relative;
+    overflow: hidden;
+    transition: transform 0.2s, border-color 0.2s;
+    backdrop-filter: blur(10px);
+  }
+
+  .kpi-card::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 2px;
+    background: var(--accent, var(--gold));
+  }
+
+  .kpi-card::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: var(--card-glow);
+    pointer-events: none;
+  }
+
+  .kpi-card:hover {
+    transform: translateY(-2px);
+    border-color: rgba(240,165,0,0.3);
+  }
+
+  .kpi-label {
+    font-size: 0.62rem;
+    font-weight: 500;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--text3);
+    margin-bottom: 10px;
+    line-height: 1.4;
+  }
+
+  .kpi-value {
+    font-size: 1.9rem;
+    font-weight: 600;
+    color: var(--text);
+    line-height: 1;
+    margin-bottom: 6px;
+    font-variant-numeric: tabular-nums;
+    transition: color 0.2s;
+  }
+
+  .kpi-card:hover .kpi-value { color: var(--gold2); }
+
+  .kpi-sub {
+    font-size: 0.65rem;
+    color: var(--text3);
+  }
+
+  .kpi-card.accent-success { --accent: var(--success); }
+  .kpi-card.accent-danger  { --accent: var(--danger); }
+  .kpi-card.accent-info    { --accent: var(--info); }
+  .kpi-card.accent-warn    { --accent: var(--warn); }
+  .kpi-card.accent-purple  { --accent: var(--stage3); }
+  .kpi-card.accent-gold    { --accent: var(--gold); }
+
+  /* ─── FUNNEL ─────────────────────────────────────────────────── */
+  .funnel-section {
+    margin-bottom: 36px;
+  }
+
+  .funnel-wrap {
+    background: var(--card-bg);
+    border: 1px solid var(--card-border);
+    border-radius: 10px;
+    padding: 32px;
+    backdrop-filter: blur(10px);
+  }
+
+  .funnel-stages {
+    display: flex;
+    gap: 0;
+    align-items: stretch;
+    margin-bottom: 28px;
+    overflow-x: auto;
+    padding-bottom: 4px;
+  }
+
+  .funnel-stage {
+    flex: 1;
+    min-width: 140px;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 0 8px;
+  }
+
+  .funnel-stage + .funnel-stage::before {
+    content: '▶';
+    position: absolute;
+    left: -8px;
+    top: 50%;
+    transform: translateY(-60%);
+    color: var(--slate2);
+    font-size: 0.9rem;
+    z-index: 2;
+  }
+
+  .fs-bar-wrap {
+    width: 100%;
+    height: 180px;
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    margin-bottom: 12px;
+  }
+
+  .fs-bar {
+    width: 70%;
+    border-radius: 4px 4px 0 0;
+    position: relative;
+    transform-origin: bottom;
+    transform: scaleY(0);
+    transition: transform 0.7s cubic-bezier(0.34,1.56,0.64,1);
+    overflow: hidden;
+  }
+
+  .fs-bar::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(180deg, rgba(255,255,255,0.12) 0%, transparent 60%);
+    pointer-events: none;
+  }
+
+  .fs-bar.animate { transform: scaleY(1); }
+
+  .fs-label {
+    font-size: 0.65rem;
+    font-weight: 600;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--text2);
+    text-align: center;
+    margin-bottom: 6px;
+  }
+
+  .fs-count {
+    font-size: 1.3rem;
+    font-weight: 600;
+    text-align: center;
+    color: var(--text);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .fs-pct {
+    font-size: 0.7rem;
+    color: var(--text3);
+    text-align: center;
+  }
+
+  .fs-drop {
+    font-size: 0.65rem;
+    margin-top: 4px;
+    color: var(--danger);
+    text-align: center;
+  }
+
+  /* Stage colours */
+  .fs-bar.s1 { background: linear-gradient(180deg, #ffc740, #f0a500); }
+  .fs-bar.s2 { background: linear-gradient(180deg, #60c8ff, #30a0f0); }
+  .fs-bar.s3 { background: linear-gradient(180deg, #c090ff, #a060f0); }
+  .fs-bar.s4 { background: linear-gradient(180deg, #60ffb0, #30d980); }
+  .fs-bar.s5 { background: linear-gradient(180deg, #ff7090, #f04060); }
+
+  /* ─── DROPOUT DETAIL ─────────────────────────────────────────── */
+  .dropout-row {
+    display: flex;
+    gap: 14px;
+    flex-wrap: wrap;
+  }
+
+  .dropout-card {
+    flex: 1;
+    min-width: 200px;
+    background: rgba(240,64,96,0.08);
+    border: 1px solid rgba(240,64,96,0.2);
+    border-radius: 6px;
+    padding: 14px 18px;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+
+  .dropout-icon {
+    font-size: 1.5rem;
+    flex-shrink: 0;
+  }
+
+  .dropout-info {}
+
+  .dropout-info .d-label {
+    font-size: 0.62rem;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--text3);
+    margin-bottom: 3px;
+  }
+
+  .dropout-info .d-val {
+    font-size: 1.2rem;
+    font-weight: 600;
+    color: var(--danger);
+  }
+
+  .dropout-info .d-sub {
+    font-size: 0.65rem;
+    color: var(--text3);
+    margin-top: 2px;
+  }
+
+  /* ─── TABLE ──────────────────────────────────────────────────── */
+  .table-section {
+    margin-bottom: 36px;
+  }
+
+  .table-controls {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 16px;
+    flex-wrap: wrap;
+  }
+
+  .search-box {
+    background: var(--navy3);
+    border: 1px solid var(--slate);
+    color: var(--text);
+    padding: 9px 14px;
+    border-radius: 5px;
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 0.8rem;
+    outline: none;
+    transition: border-color 0.2s;
+    width: 260px;
+  }
+
+  .search-box:focus { border-color: var(--gold); }
+  .search-box::placeholder { color: var(--text3); }
+
+  .table-info {
+    font-size: 0.7rem;
+    color: var(--text3);
+    margin-left: auto;
+  }
+
+  .table-wrap {
+    background: var(--card-bg);
+    border: 1px solid var(--card-border);
+    border-radius: 10px;
+    overflow: hidden;
+    backdrop-filter: blur(10px);
+  }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.75rem;
+  }
+
+  thead {
+    background: rgba(240,165,0,0.07);
+  }
+
+  th {
+    font-size: 0.6rem;
+    font-weight: 600;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--text3);
+    padding: 12px 16px;
+    text-align: left;
+    border-bottom: 1px solid rgba(240,165,0,0.12);
+    white-space: nowrap;
+  }
+
+  td {
+    padding: 10px 16px;
+    border-bottom: 1px solid rgba(255,255,255,0.04);
+    color: var(--text2);
+    white-space: nowrap;
+    vertical-align: middle;
+  }
+
+  tr:last-child td { border-bottom: none; }
+
+  tbody tr:hover td {
+    background: rgba(240,165,0,0.04);
+    color: var(--text);
+  }
+
+  .stage-dot {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px; height: 22px;
+    border-radius: 50%;
+    font-size: 0.65rem;
+    font-weight: 600;
+  }
+
+  .stage-dot.yes { background: rgba(48,217,128,0.15); color: var(--success); }
+  .stage-dot.no  { background: rgba(240,64,96,0.12);  color: var(--danger);  }
+
+  .cnic-cell {
+    font-size: 0.7rem;
+    color: var(--text3);
+    letter-spacing: 0.03em;
+  }
+
+  .name-cell {
+    font-family: 'Syne', sans-serif;
+    font-weight: 600;
+    font-size: 0.8rem;
+    color: var(--text);
+  }
+
+  /* ─── PAGINATION ─────────────────────────────────────────────── */
+  .pagination {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 16px;
+    border-top: 1px solid rgba(255,255,255,0.05);
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .page-info {
+    font-size: 0.7rem;
+    color: var(--text3);
+  }
+
+  .page-btns {
+    display: flex;
+    gap: 4px;
+  }
+
+  .page-btn {
+    background: transparent;
+    border: 1px solid var(--slate);
+    color: var(--text2);
+    width: 30px; height: 30px;
+    border-radius: 4px;
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 0.72rem;
+    cursor: pointer;
+    transition: all 0.15s;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .page-btn:hover { border-color: var(--gold); color: var(--gold); }
+  .page-btn.active { background: var(--gold); border-color: var(--gold); color: var(--navy); font-weight: 600; }
+  .page-btn:disabled { opacity: 0.3; pointer-events: none; }
+
+  /* ─── FOOTER ─────────────────────────────────────────────────── */
+  footer {
+    text-align: center;
+    padding: 24px 0 12px;
+    border-top: 1px solid rgba(255,255,255,0.05);
+    font-size: 0.65rem;
+    color: var(--text3);
+    letter-spacing: 0.06em;
+    line-height: 1.7;
+  }
+
+  footer a { color: var(--gold); text-decoration: none; }
+
+  /* ─── ANIMATIONS ─────────────────────────────────────────────── */
+  @keyframes fadeIn {
+    from { opacity: 0; transform: translateY(12px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+
+  .fade-in {
+    animation: fadeIn 0.5s ease both;
+  }
+
+  .kpi-card { animation: fadeIn 0.4s ease both; }
+  .kpi-card:nth-child(1)  { animation-delay: 0.02s; }
+  .kpi-card:nth-child(2)  { animation-delay: 0.04s; }
+  .kpi-card:nth-child(3)  { animation-delay: 0.06s; }
+  .kpi-card:nth-child(4)  { animation-delay: 0.08s; }
+  .kpi-card:nth-child(5)  { animation-delay: 0.10s; }
+  .kpi-card:nth-child(6)  { animation-delay: 0.12s; }
+  .kpi-card:nth-child(7)  { animation-delay: 0.14s; }
+  .kpi-card:nth-child(8)  { animation-delay: 0.16s; }
+  .kpi-card:nth-child(9)  { animation-delay: 0.18s; }
+  .kpi-card:nth-child(10) { animation-delay: 0.20s; }
+  .kpi-card:nth-child(11) { animation-delay: 0.22s; }
+  .kpi-card:nth-child(12) { animation-delay: 0.24s; }
+  .kpi-card:nth-child(13) { animation-delay: 0.26s; }
+  .kpi-card:nth-child(14) { animation-delay: 0.28s; }
+  .kpi-card:nth-child(15) { animation-delay: 0.30s; }
+  .kpi-card:nth-child(16) { animation-delay: 0.32s; }
+  .kpi-card:nth-child(17) { animation-delay: 0.34s; }
+
+  /* ─── RESPONSIVE ─────────────────────────────────────────────── */
+  @media (max-width: 768px) {
+    h1 { font-size: 1.3rem; }
+    .kpi-grid { grid-template-columns: repeat(2, 1fr); }
+    .search-box { width: 100%; }
+    .funnel-stages { gap: 4px; }
+    .fs-bar-wrap { height: 120px; }
+  }
+</style>
+</head>
+<body>
+
+<!-- ═══ UPLOAD PANEL ═══════════════════════════════════════════════ -->
+<div id="upload-panel">
+  <div class="upload-logo">◆ BISP Tracker System</div>
+  <div>
+    <div class="upload-title">Beneficiary Journey Tracker</div>
+    <div class="upload-sub" style="margin-top:8px;">Upload all 5 CSV data files to begin analysis</div>
+  </div>
+  <div class="upload-grid">
+    <div class="upload-card" id="card-IR">
+      <input type="file" accept=".csv" data-key="IR" onchange="handleFile(event)">
+      <div class="uc-tag">01 / IR</div>
+      <div class="uc-name">Intake Registration</div>
+      <div class="uc-desc">Enrolled beneficiaries with CNIC and contact data</div>
+      <div class="uc-status" id="status-IR">Awaiting file…</div>
+    </div>
+    <div class="upload-card" id="card-EPV">
+      <input type="file" accept=".csv" data-key="EPV" onchange="handleFile(event)">
+      <div class="uc-tag">02 / EPV</div>
+      <div class="uc-name">Visit Records</div>
+      <div class="uc-desc">Field visit data with stage codes and CCT flags</div>
+      <div class="uc-status" id="status-EPV">Awaiting file…</div>
+    </div>
+    <div class="upload-card" id="card-PDD">
+      <input type="file" accept=".csv" data-key="PDD" onchange="handleFile(event)">
+      <div class="uc-tag">03 / PDD</div>
+      <div class="uc-name">Payment DB Entries</div>
+      <div class="uc-desc">Payment eligibility and JazzCash dispatch records</div>
+      <div class="uc-status" id="status-PDD">Awaiting file…</div>
+    </div>
+    <div class="upload-card" id="card-JCR">
+      <input type="file" accept=".csv" data-key="JCR" onchange="handleFile(event)">
+      <div class="uc-tag">04 / JCR</div>
+      <div class="uc-name">JazzCash Credits</div>
+      <div class="uc-desc">Credited transactions with amounts and timestamps</div>
+      <div class="uc-status" id="status-JCR">Awaiting file…</div>
+    </div>
+    <div class="upload-card" id="card-JBWR">
+      <input type="file" accept=".csv" data-key="JBWR" onchange="handleFile(event)">
+      <div class="uc-tag">05 / JBWR</div>
+      <div class="uc-name">JazzCash Withdrawals</div>
+      <div class="uc-desc">Withdrawal transactions confirmed via JazzCash</div>
+      <div class="uc-status" id="status-JBWR">Awaiting file…</div>
+    </div>
+  </div>
+  <div id="upload-progress">0 / 5 files loaded</div>
+  <button id="analyze-btn" onclick="runAnalysis()">▶ Analyse Data</button>
+</div>
+
+<!-- ═══ LOADING OVERLAY ════════════════════════════════════════════ -->
+<div id="loading-overlay" class="hidden">
+  <div class="spinner"></div>
+  <div id="loading-msg">Processing beneficiary data…</div>
+  <div id="loading-error"></div>
+</div>
+
+<!-- ═══ MAIN APP ═══════════════════════════════════════════════════ -->
+<div id="app">
+  <header>
+    <div class="header-left">
+      <div class="header-badge">◆ BISP Monitoring System</div>
+      <h1>Beneficiary <span>Journey</span> Tracker</h1>
+      <div class="header-meta" id="header-meta">–</div>
+    </div>
+    <div class="header-right">
+      <div class="filter-group">
+        <span class="filter-label">Month</span>
+        <select id="filter-month" onchange="applyFilters()"><option value="">All</option></select>
+      </div>
+      <div class="filter-group">
+        <span class="filter-label">Year</span>
+        <select id="filter-year" onchange="applyFilters()"><option value="">All</option></select>
+      </div>
+      <button class="btn-refresh" onclick="resetToUpload()">↩ Upload New</button>
+    </div>
+  </header>
+
+  <!-- KPIs -->
+  <div class="section-header">
+    <span class="section-title">Key Performance Indicators</span>
+    <div class="section-line"></div>
+  </div>
+  <div class="kpi-grid" id="kpi-grid"></div>
+
+  <!-- Funnel -->
+  <div class="funnel-section">
+    <div class="section-header">
+      <span class="section-title">Beneficiary Journey Funnel</span>
+      <div class="section-line"></div>
+    </div>
+    <div class="funnel-wrap">
+      <div class="funnel-stages" id="funnel-stages"></div>
+      <div class="dropout-row" id="dropout-row"></div>
+    </div>
+  </div>
+
+  <!-- Table -->
+  <div class="table-section">
+    <div class="section-header">
+      <span class="section-title">Per-Beneficiary Journey Status</span>
+      <div class="section-line"></div>
+    </div>
+    <div class="table-controls">
+      <input class="search-box" id="search-input" type="text" placeholder="🔍  Search CNIC or name…" oninput="filterTable()">
+      <div class="table-info" id="table-info"></div>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>CNIC</th>
+            <th>Name</th>
+            <th>Enrolled</th>
+            <th>Visited</th>
+            <th>Payment DB</th>
+            <th>Credited</th>
+            <th>Withdrawn</th>
+            <th>Credit Amt</th>
+            <th>Withdrawal Amt</th>
+          </tr>
+        </thead>
+        <tbody id="table-body"></tbody>
+      </table>
+      <div class="pagination" id="pagination"></div>
+    </div>
+  </div>
+
+  <footer>
+    Beneficiary Journey Tracker — BISP Monitoring System<br>
+    All data processed locally in-browser. No data is uploaded to any server.
+  </footer>
+</div>
+
+<script>
+/* ════════════════════════════════════════════════════════════════
+   STATE
+════════════════════════════════════════════════════════════════ */
+const RAW = { IR: null, EPV: null, PDD: null, JCR: null, JBWR: null };
+let DATA = {};
+let tableRows = [];
+let filteredRows = [];
+let currentPage = 1;
+const PAGE_SIZE = 25;
+
+/* ════════════════════════════════════════════════════════════════
+   FILE UPLOAD
+════════════════════════════════════════════════════════════════ */
+function handleFile(evt) {
+  const input = evt.target;
+  const key = input.dataset.key;
+  const file = input.files[0];
+  if (!file) return;
+
+  const reader = new FileReader();
+  reader.onload = e => {
+    const parsed = Papa.parse(e.target.result, {
+      header: true,
+      skipEmptyLines: true,
+      dynamicTyping: true
+    });
+    RAW[key] = parsed.data;
+    document.getElementById(`card-${key}`).classList.add('loaded');
+    document.getElementById(`status-${key}`).textContent =
+      `✓ ${file.name} — ${parsed.data.length.toLocaleString()} rows`;
+    checkAllLoaded();
+  };
+  reader.readAsText(file);
+}
+
+function checkAllLoaded() {
+  const loaded = Object.values(RAW).filter(v => v !== null).length;
+  document.getElementById('upload-progress').textContent = `${loaded} / 5 files loaded`;
+  const btn = document.getElementById('analyze-btn');
+  if (loaded === 5) {
+    btn.classList.add('ready');
+    btn.textContent = '▶ Analyse Data';
+  }
+}
+
+function resetToUpload() {
+  Object.keys(RAW).forEach(k => RAW[k] = null);
+  ['IR','EPV','PDD','JCR','JBWR'].forEach(k => {
+    document.getElementById(`card-${k}`).classList.remove('loaded');
+    document.getElementById(`status-${k}`).textContent = 'Awaiting file…';
+  });
+  document.getElementById('upload-progress').textContent = '0 / 5 files loaded';
+  document.getElementById('analyze-btn').classList.remove('ready');
+  document.getElementById('upload-panel').classList.remove('hidden');
+  document.getElementById('app').classList.remove('visible');
+}
+
+/* ════════════════════════════════════════════════════════════════
+   ANALYSIS RUNNER
+════════════════════════════════════════════════════════════════ */
+function runAnalysis() {
+  const overlay = document.getElementById('loading-overlay');
+  const errDiv  = document.getElementById('loading-error');
+  errDiv.textContent = '';
+  overlay.classList.remove('hidden');
+  document.getElementById('loading-msg').textContent = 'Processing beneficiary data…';
+
+  setTimeout(() => {
+    try {
+      compute();
+      buildFilters();
+      renderAll();
+      document.getElementById('upload-panel').classList.add('hidden');
+      document.getElementById('app').classList.add('visible');
+    } catch(err) {
+      errDiv.textContent = '❌ Processing error: ' + err.message;
+      console.error(err);
+      return;
+    }
+    overlay.classList.add('hidden');
+  }, 80);
+}
+
+/* ════════════════════════════════════════════════════════════════
+   COMPUTE CORE METRICS
+════════════════════════════════════════════════════════════════ */
+function norm(v) {
+  return String(v ?? '').trim().replace(/-/g,'');
+}
+
+function compute(monthFilter = '', yearFilter = '') {
+  const ir   = RAW.IR   || [];
+  const epv  = RAW.EPV  || [];
+  const pdd  = RAW.PDD  || [];
+  const jcr  = RAW.JCR  || [];
+  const jbwr = RAW.JBWR || [];
+
+  // Filter by date if needed
+  function dateMatch(row, dateCol) {
+    if (!monthFilter && !yearFilter) return true;
+    const raw = row[dateCol];
+    if (!raw) return false;
+    const d = new Date(raw);
+    if (isNaN(d)) return false;
+    if (monthFilter && (d.getMonth() + 1) !== parseInt(monthFilter)) return false;
+    if (yearFilter  &&  d.getFullYear()   !== parseInt(yearFilter))  return false;
+    return true;
+  }
+
+  // Build lookup sets
+  const irMap   = new Map(); // cnic → row
+  ir.forEach(r => { const k = norm(r.CNIC); if (k) irMap.set(k, r); });
+
+  const epvByCnic = new Map(); // cnic → [rows]
+  epv.forEach(r => {
+    const k = norm(r.MOTHER_CNIC_NO);
+    if (!k) return;
+    if (!epvByCnic.has(k)) epvByCnic.set(k, []);
+    epvByCnic.get(k).push(r);
+  });
+
+  const pddByCnic = new Map();
+  pdd.forEach(r => {
+    const k = norm(r.CNIC);
+    if (!k) return;
+    if (!pddByCnic.has(k)) pddByCnic.set(k, []);
+    pddByCnic.get(k).push(r);
+  });
+
+  const jcrByCnic = new Map();
+  jcr.forEach(r => {
+    const k = norm(r.CITIZEN_NUMBER);
+    if (!k) return;
+    if (!jcrByCnic.has(k)) jcrByCnic.set(k, []);
+    jcrByCnic.get(k).push(r);
+  });
+
+  const jbwrByCnic = new Map();
+  jbwr.forEach(r => {
+    const k = norm(r.CITIZEN_NUMBER);
+    if (!k) return;
+    if (!jbwrByCnic.has(k)) jbwrByCnic.set(k, []);
+    jbwrByCnic.get(k).push(r);
+  });
+
+  // Total counts (unfiltered by date for funnel base)
+  const totalEnrolled     = irMap.size;
+  const totalVisits       = epv.length;
+  const eligibleVisits    = epv.filter(r => parseInt(r.STATUS_CODE) === 200 && (parseInt(r.CCT_VISIT) === 1 || r.CCT_VISIT === true)).length;
+  const violationVisits   = totalVisits - eligibleVisits;
+  const eligibleVisitRate = totalVisits > 0 ? (eligibleVisits / totalVisits * 100).toFixed(1) : 0;
+
+  const totalPDD        = pdd.length;
+  const paymentEligible = pdd.filter(r => parseInt(r.PAYMENT_STATUS) === 200).length;
+  const sentToJazz      = pdd.filter(r => {
+    const v = r.IS_SENT_TO_JAZZCASH;
+    return v === true || v === 1 || String(v).toLowerCase() === 'true' || String(v) === '1';
+  }).length;
+
+  const uniqueCredited = new Set(jcr.map(r => norm(r.CITIZEN_NUMBER)).filter(Boolean));
+  const totalCreditAmt = jcr.reduce((s,r) => s + (parseFloat(r.CREDIT_AMOUNT) || 0), 0);
+  const totalWithdrawals = jbwr.length;
+  const totalWithdrawAmt = jbwr.reduce((s,r) => s + (parseFloat(r.WITHDRAWAL_AMOUNT) || 0), 0);
+
+  const uniqueWithdrawn = new Set(jbwr.map(r => norm(r.CITIZEN_NUMBER)).filter(Boolean));
+
+  // Conversion rates
+  const conversionRate  = totalEnrolled > 0 ? (uniqueCredited.size / totalEnrolled * 100).toFixed(1) : 0;
+  const withdrawRate    = uniqueCredited.size > 0 ? (uniqueWithdrawn.size / uniqueCredited.size * 100).toFixed(1) : 0;
+  const avgCredit       = uniqueCredited.size > 0 ? totalCreditAmt / uniqueCredited.size : 0;
+
+  // Dropouts
+  const visitedCnics = new Set([...epvByCnic.keys()]);
+  const pddCnics     = new Set([...pddByCnic.keys()]);
+
+  let dropout1 = 0; // enrolled but never visited
+  let dropout2 = 0; // visited but not in PDD
+
+  irMap.forEach((_, cnic) => {
+    if (!visitedCnics.has(cnic)) dropout1++;
+  });
+
+  visitedCnics.forEach(cnic => {
+    if (!pddCnics.has(cnic)) dropout2++;
+  });
+
+  // Funnel stages
+  const funnelEnrolled   = totalEnrolled;
+  const funnelVisited    = visitedCnics.size;
+  const funnelPDD        = pddCnics.size;
+  const funnelCredited   = uniqueCredited.size;
+  const funnelWithdrawn  = uniqueWithdrawn.size;
+
+  // Per-CNIC rows
+  tableRows = [];
+  irMap.forEach((irRow, cnic) => {
+    const hasVisit   = epvByCnic.has(cnic);
+    const hasPDD     = pddByCnic.has(cnic);
+    const hasCreditRaw = jcrByCnic.get(cnic);
+    const hasCredit  = !!hasCreditRaw;
+    const hasWithdrawRaw = jbwrByCnic.get(cnic);
+    const hasWithdraw = !!hasWithdrawRaw;
+
+    const creditAmt = hasCredit   ? hasCreditRaw.reduce((s,r)=>s+(parseFloat(r.CREDIT_AMOUNT)||0),0) : 0;
+    const withdrawAmt = hasWithdraw ? hasWithdrawRaw.reduce((s,r)=>s+(parseFloat(r.WITHDRAWAL_AMOUNT)||0),0) : 0;
+
+    tableRows.push({
+      cnic,
+      name: irRow.APPLICANT_NAME || '—',
+      enrolled: true,
+      visited:  hasVisit,
+      payment:  hasPDD,
+      credited: hasCredit,
+      withdrawn: hasWithdraw,
+      creditAmt,
+      withdrawAmt
+    });
+  });
+
+  DATA = {
+    totalEnrolled, totalVisits, eligibleVisits, violationVisits, eligibleVisitRate,
+    totalPDD, paymentEligible, sentToJazz,
+    totalCredited: uniqueCredited.size, totalCreditAmt,
+    totalWithdrawals, totalWithdrawAmt,
+    conversionRate, withdrawRate, avgCredit,
+    dropout1, dropout2,
+    funnelEnrolled, funnelVisited, funnelPDD, funnelCredited, funnelWithdrawn,
+    uniqueWithdrawn: uniqueWithdrawn.size
+  };
+
+  filteredRows = [...tableRows];
+}
+
+/* ════════════════════════════════════════════════════════════════
+   BUILD DATE FILTERS
+════════════════════════════════════════════════════════════════ */
+function buildFilters() {
+  const allDates = [];
+  ['IR','EPV','PDD','JCR','JBWR'].forEach(key => {
+    const colMap = { IR: 'CREATED_AT', EPV: 'CREATED_AT', PDD: 'CREATED_AT', JCR: 'CREATED_AT', JBWR: 'CREATED_AT' };
+    (RAW[key] || []).forEach(r => {
+      const v = r[colMap[key]];
+      if (v) allDates.push(new Date(v));
+    });
+  });
+
+  const years  = [...new Set(allDates.filter(d=>!isNaN(d)).map(d=>d.getFullYear()))].sort();
+  const months = [...new Set(allDates.filter(d=>!isNaN(d)).map(d=>d.getMonth()+1))].sort((a,b)=>a-b);
+
+  const monthNames = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+
+  const mSel = document.getElementById('filter-month');
+  const ySel = document.getElementById('filter-year');
+
+  mSel.innerHTML = '<option value="">All Months</option>';
+  months.forEach(m => {
+    const o = document.createElement('option');
+    o.value = m; o.textContent = monthNames[m-1];
+    mSel.appendChild(o);
+  });
+
+  ySel.innerHTML = '<option value="">All Years</option>';
+  years.forEach(y => {
+    const o = document.createElement('option');
+    o.value = y; o.textContent = y;
+    ySel.appendChild(o);
+  });
+}
+
+function applyFilters() {
+  const m = document.getElementById('filter-month').value;
+  const y = document.getElementById('filter-year').value;
+  compute(m, y);
+  renderKPIs();
+  renderFunnel();
+}
+
+/* ════════════════════════════════════════════════════════════════
+   RENDER ALL
+════════════════════════════════════════════════════════════════ */
+function renderAll() {
+  renderKPIs();
+  renderFunnel();
+  filterTable();
+  renderHeaderMeta();
+}
+
+function renderHeaderMeta() {
+  const total = tableRows.length;
+  const now = new Date().toLocaleString('en-PK', { dateStyle:'medium', timeStyle:'short' });
+  document.getElementById('header-meta').textContent =
+    `${total.toLocaleString()} beneficiaries loaded — refreshed ${now}`;
+}
+
+/* ════════════════════════════════════════════════════════════════
+   KPIs
+════════════════════════════════════════════════════════════════ */
+const KPI_DEFS = [
+  { key: 'totalEnrolled',    label: 'Total Enrolled',            fmt: 'int',  accent: 'accent-gold',    sub: 'Registered beneficiaries' },
+  { key: 'totalVisits',      label: 'Total Visits Recorded',     fmt: 'int',  accent: 'accent-info',    sub: 'All EPV entries' },
+  { key: 'eligibleVisits',   label: 'Eligible Visits',           fmt: 'int',  accent: 'accent-success', sub: 'STATUS=200 & CCT=1' },
+  { key: 'violationVisits',  label: 'Violation Visits',          fmt: 'int',  accent: 'accent-danger',  sub: 'Non-compliant visits' },
+  { key: 'eligibleVisitRate',label: 'Eligible Visit Rate',       fmt: 'pct',  accent: 'accent-success', sub: 'Of all visits' },
+  { key: 'totalPDD',         label: 'Payment DB Entries',        fmt: 'int',  accent: 'accent-purple',  sub: 'Total PDD records' },
+  { key: 'paymentEligible',  label: 'Payment Eligible',          fmt: 'int',  accent: 'accent-success', sub: 'PAYMENT_STATUS=200' },
+  { key: 'sentToJazz',       label: 'Sent to JazzCash',          fmt: 'int',  accent: 'accent-info',    sub: 'IS_SENT_TO_JAZZCASH flagged' },
+  { key: 'totalCredited',    label: 'Credited Beneficiaries',    fmt: 'int',  accent: 'accent-success', sub: 'Unique CNICs in JCR' },
+  { key: 'totalCreditAmt',   label: 'Total Credit Disbursed',    fmt: 'cur',  accent: 'accent-gold',    sub: 'Sum of CREDIT_AMOUNT (PKR)' },
+  { key: 'totalWithdrawals', label: 'Total Withdrawals',         fmt: 'int',  accent: 'accent-warn',    sub: 'JBWR transaction count' },
+  { key: 'totalWithdrawAmt', label: 'Total Withdrawal Amount',   fmt: 'cur',  accent: 'accent-warn',    sub: 'Sum of WITHDRAWAL_AMOUNT (PKR)' },
+  { key: 'conversionRate',   label: 'Enroll → Credit Rate',      fmt: 'pct',  accent: 'accent-success', sub: 'Enrolled who received credit' },
+  { key: 'withdrawRate',     label: 'Credit → Withdrawal Rate',  fmt: 'pct',  accent: 'accent-info',    sub: 'Credited who withdrew' },
+  { key: 'avgCredit',        label: 'Avg Credit per Beneficiary',fmt: 'cur',  accent: 'accent-gold',    sub: 'Mean PKR per unique CNIC' },
+  { key: 'dropout1',         label: 'Dropout: Never Visited',    fmt: 'int',  accent: 'accent-danger',  sub: 'Enrolled but 0 visits' },
+  { key: 'dropout2',         label: 'Dropout: Visit→Payment Gap',fmt: 'int',  accent: 'accent-danger',  sub: 'Visited but not in PDD' },
+];
+
+function fmt(value, type) {
+  if (type === 'pct') return value + '%';
+  if (type === 'cur') {
+    if (value >= 1e9) return 'PKR ' + (value/1e9).toFixed(2) + 'B';
+    if (value >= 1e6) return 'PKR ' + (value/1e6).toFixed(2) + 'M';
+    if (value >= 1e3) return 'PKR ' + (value/1e3).toFixed(1) + 'K';
+    return 'PKR ' + value.toFixed(0);
+  }
+  return value.toLocaleString();
+}
+
+function renderKPIs() {
+  const grid = document.getElementById('kpi-grid');
+  grid.innerHTML = '';
+  KPI_DEFS.forEach(kpi => {
+    const raw = DATA[kpi.key] ?? 0;
+    const el = document.createElement('div');
+    el.className = `kpi-card ${kpi.accent}`;
+    el.innerHTML = `
+      <div class="kpi-label">${kpi.label}</div>
+      <div class="kpi-value" data-target="${raw}" data-fmt="${kpi.fmt}">0</div>
+      <div class="kpi-sub">${kpi.sub}</div>`;
+    grid.appendChild(el);
+  });
+  countUp();
+}
+
+function countUp() {
+  const els = document.querySelectorAll('.kpi-value[data-target]');
+  els.forEach(el => {
+    const target = parseFloat(el.dataset.target) || 0;
+    const type   = el.dataset.fmt;
+    const dur    = 900;
+    const start  = performance.now();
+    function tick(now) {
+      const t = Math.min((now - start) / dur, 1);
+      const ease = 1 - Math.pow(1 - t, 3);
+      const cur = target * ease;
+      el.textContent = fmt(cur % 1 !== 0 && type !== 'cur' ? parseFloat(cur.toFixed(1)) : Math.round(cur), type);
+      if (t < 1) requestAnimationFrame(tick);
+      else el.textContent = fmt(target, type);
+    }
+    requestAnimationFrame(tick);
+  });
+}
+
+/* ════════════════════════════════════════════════════════════════
+   FUNNEL
+════════════════════════════════════════════════════════════════ */
+function renderFunnel() {
+  const D = DATA;
+  const stages = [
+    { label: 'Enrolled',   count: D.funnelEnrolled,  cls: 's1', color: '#f0a500' },
+    { label: 'Visited',    count: D.funnelVisited,   cls: 's2', color: '#30a0f0' },
+    { label: 'Payment DB', count: D.funnelPDD,       cls: 's3', color: '#a060f0' },
+    { label: 'Credited',   count: D.funnelCredited,  cls: 's4', color: '#30d980' },
+    { label: 'Withdrawn',  count: D.funnelWithdrawn, cls: 's5', color: '#f04060' },
+  ];
+
+  const base = D.funnelEnrolled || 1;
+  const maxH = 180;
+
+  const container = document.getElementById('funnel-stages');
+  container.innerHTML = '';
+
+  stages.forEach((s, i) => {
+    const pct = (s.count / base * 100).toFixed(1);
+    const h   = Math.max(20, Math.round(s.count / base * maxH));
+
+    const prev = i > 0 ? stages[i-1].count : null;
+    const drop = prev !== null ? prev - s.count : null;
+
+    const div = document.createElement('div');
+    div.className = 'funnel-stage';
+    div.innerHTML = `
+      <div class="fs-bar-wrap">
+        <div class="fs-bar ${s.cls}" style="height:${h}px"></div>
+      </div>
+      <div class="fs-label">${s.label}</div>
+      <div class="fs-count">${s.count.toLocaleString()}</div>
+      <div class="fs-pct">${pct}% of enrolled</div>
+      ${drop !== null ? `<div class="fs-drop">▼ ${drop.toLocaleString()} dropped</div>` : ''}
+    `;
+    container.appendChild(div);
+  });
+
+  // Animate bars
+  setTimeout(() => {
+    container.querySelectorAll('.fs-bar').forEach((bar, i) => {
+      setTimeout(() => bar.classList.add('animate'), i * 120);
+    });
+  }, 50);
+
+  // Dropout cards
+  const dr = document.getElementById('dropout-row');
+  dr.innerHTML = `
+    <div class="dropout-card">
+      <div class="dropout-icon">🔻</div>
+      <div class="dropout-info">
+        <div class="d-label">Dropout at Stage 1</div>
+        <div class="d-val">${D.dropout1.toLocaleString()}</div>
+        <div class="d-sub">Enrolled but never visited</div>
+      </div>
+    </div>
+    <div class="dropout-card">
+      <div class="dropout-icon">🔻</div>
+      <div class="dropout-info">
+        <div class="d-label">Dropout at Stage 2</div>
+        <div class="d-val">${D.dropout2.toLocaleString()}</div>
+        <div class="d-sub">Visited but not in Payment DB</div>
+      </div>
+    </div>
+    <div class="dropout-card" style="border-color:rgba(48,160,240,0.2);background:rgba(48,160,240,0.06);">
+      <div class="dropout-icon">📊</div>
+      <div class="dropout-info">
+        <div class="d-label">Overall Conversion</div>
+        <div class="d-val" style="color:var(--info)">${D.conversionRate}%</div>
+        <div class="d-sub">Enrolled → Credited</div>
+      </div>
+    </div>
+    <div class="dropout-card" style="border-color:rgba(48,217,128,0.2);background:rgba(48,217,128,0.06);">
+      <div class="dropout-icon">💳</div>
+      <div class="dropout-info">
+        <div class="d-label">Credit → Withdrawal</div>
+        <div class="d-val" style="color:var(--success)">${D.withdrawRate}%</div>
+        <div class="d-sub">Of credited beneficiaries</div>
+      </div>
+    </div>
+  `;
+}
+
+/* ════════════════════════════════════════════════════════════════
+   TABLE
+════════════════════════════════════════════════════════════════ */
+function filterTable() {
+  const q = (document.getElementById('search-input').value || '').toLowerCase().trim();
+  filteredRows = q
+    ? tableRows.filter(r => r.cnic.toLowerCase().includes(q) || r.name.toLowerCase().includes(q))
+    : [...tableRows];
+  currentPage = 1;
+  renderTable();
+}
+
+function renderTable() {
+  const total = filteredRows.length;
+  const pages = Math.ceil(total / PAGE_SIZE);
+  const start = (currentPage - 1) * PAGE_SIZE;
+  const slice = filteredRows.slice(start, start + PAGE_SIZE);
+
+  document.getElementById('table-info').textContent =
+    `Showing ${start+1}–${Math.min(start+PAGE_SIZE, total)} of ${total.toLocaleString()} beneficiaries`;
+
+  const tbody = document.getElementById('table-body');
+  tbody.innerHTML = '';
+
+  slice.forEach((r, i) => {
+    const dot = (v) => `<span class="stage-dot ${v?'yes':'no'}">${v?'✓':'✗'}</span>`;
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td style="color:var(--text3);font-size:0.7rem">${start+i+1}</td>
+      <td class="cnic-cell">${r.cnic}</td>
+      <td class="name-cell">${r.name}</td>
+      <td>${dot(r.enrolled)}</td>
+      <td>${dot(r.visited)}</td>
+      <td>${dot(r.payment)}</td>
+      <td>${dot(r.credited)}</td>
+      <td>${dot(r.withdrawn)}</td>
+      <td style="color:${r.creditAmt>0?'var(--success)':'var(--text3)'}">
+        ${r.creditAmt > 0 ? 'PKR '+r.creditAmt.toLocaleString() : '—'}
+      </td>
+      <td style="color:${r.withdrawAmt>0?'var(--warn)':'var(--text3)'}">
+        ${r.withdrawAmt > 0 ? 'PKR '+r.withdrawAmt.toLocaleString() : '—'}
+      </td>
+    `;
+    tbody.appendChild(tr);
+  });
+
+  renderPagination(pages);
+}
+
+function renderPagination(totalPages) {
+  const pag = document.getElementById('pagination');
+  if (totalPages <= 1) { pag.innerHTML = ''; return; }
+
+  const range = [];
+  range.push(1);
+  if (currentPage > 3) range.push('…');
+  for (let p = Math.max(2, currentPage-1); p <= Math.min(totalPages-1, currentPage+1); p++) range.push(p);
+  if (currentPage < totalPages - 2) range.push('…');
+  if (totalPages > 1) range.push(totalPages);
+
+  let html = `<div class="page-info">Page ${currentPage} of ${totalPages}</div><div class="page-btns">`;
+  html += `<button class="page-btn" ${currentPage===1?'disabled':''} onclick="gotoPage(${currentPage-1})">‹</button>`;
+  range.forEach(p => {
+    if (p === '…') html += `<button class="page-btn" disabled>…</button>`;
+    else html += `<button class="page-btn ${p===currentPage?'active':''}" onclick="gotoPage(${p})">${p}</button>`;
+  });
+  html += `<button class="page-btn" ${currentPage===totalPages?'disabled':''} onclick="gotoPage(${currentPage+1})">›</button>`;
+  html += '</div>';
+  pag.innerHTML = html;
+}
+
+function gotoPage(p) {
+  currentPage = p;
+  renderTable();
+  document.querySelector('.table-wrap').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+</script>
+</body>
+</html>
